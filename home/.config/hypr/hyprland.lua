@@ -20,10 +20,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE QT_QPA_PLATFORMTHEME XCURSOR_THEME XCURSOR_SIZE")
     -- sound: Gentoo (OpenRC) starts PipeWire here; on systemd distros (Arch) socket activation already does it
     hl.exec_cmd("command -v gentoo-pipewire-launcher >/dev/null && exec gentoo-pipewire-launcher restart")
-    hl.exec_cmd("hyprpaper")                    -- wallpaper (the island tells it which one)
-    hl.exec_cmd("/usr/lib/hyprpolkitagent/hyprpolkitagent")   -- password prompts for pkexec, NetworkManager...
-    hl.exec_cmd("hyprlauncher -d")              -- launcher daemon, so a tap of Super opens it at once
-    hl.exec_cmd(bin .. "island")                -- bar and notifications
+    hl.exec_cmd(bin .. "island")                -- bar, launcher, notifications, everything on top
     hl.exec_cmd("hypridle")                     -- lock when idle and before sleep
 end)
 
@@ -56,7 +53,6 @@ hl.config({
         disable_hyprland_logo = true, disable_splash_rendering = true, force_default_wallpaper = 0,
         background_color = "rgb(" .. tint.bg .. ")", focus_on_activate = true, middle_click_paste = false,
         key_press_enables_dpms = true, mouse_move_enables_dpms = true,
-        allow_session_lock_restore = true,      -- if hyprlock ever dies, lock-screen can start it again
     },
     ecosystem = { no_update_news = true, no_donation_nag = true },
 })
@@ -82,30 +78,29 @@ for _, m in ipairs({
 hl.window_rule({ match = { class = "^(com\\.interversehq\\.qView|satty|com\\.gabm\\.satty)$" }, float = true, center = true, size = { "monitor_w*0.86", "monitor_h*0.84" }, dim_around = true })
 hl.window_rule({ match = { class = "^(btop)$" }, float = true, center = true, size = { "monitor_w*0.8", "monitor_h*0.8" } })
 hl.window_rule({ match = { title = "^([Pp]icture[-\\s]?[Ii]n[-\\s]?[Pp]icture)(.*)$" }, float = true, pin = true, keep_aspect_ratio = true, size = { "monitor_w*0.28", "monitor_h*0.28" }, move = { "monitor_w*0.71", "monitor_h*0.69" } })
+hl.layer_rule({ name = "island-scene", match = { namespace = "^island-scene$" }, no_anim = true })
 hl.layer_rule({ name = "island", match = { namespace = "^island$" }, no_anim = true })     -- it moves by itself
 
 -- ---------------------------------------------------------------- shortcuts
--- hyprlauncher: apps; "=" sums, "." symbols and emoji, "'" fonts
-hl.bind("SUPER + SUPER_L", run("hyprlauncher"), { release = true, description = "Apps: Launcher, = sums, . emoji: tap Super" })
-hl.bind("SUPER + SUPER_R", run("hyprlauncher"), { release = true })
-hl.bind("SUPER + Space", run("hyprlauncher"))
-local function cycle(next)
-    return function()
-        hl.dispatch(hl.dsp.window.cycle_next({ next = next }))
-        hl.dispatch(hl.dsp.window.bring_to_top())
-    end
-end
-hl.bind("ALT + Tab", cycle(true), { repeating = true, description = "Windows: Switch: Alt + Tab, Alt + Shift + Tab" })
-hl.bind("ALT + SHIFT + Tab", cycle(false), { repeating = true })
-hl.bind("SUPER + Tab", hl.dsp.focus({ workspace = "e+1" }), { repeating = true, description = "Workspaces: Switch: Super + Tab, Super + Shift + Tab" })
-hl.bind("SUPER + SHIFT + Tab", hl.dsp.focus({ workspace = "e-1" }), { repeating = true })
+hl.bind("SUPER + SUPER_L", island("apps"), { release = true, description = "Island: Apps, sums, web: tap Super" })
+hl.bind("SUPER + SUPER_R", island("apps"), { release = true })
+hl.bind("SUPER + Space", island("apps"))
+hl.bind("ALT + Tab", island("tab"), { repeating = true, description = "Island: Switch window" })
+hl.bind("ALT + SHIFT + Tab", island("tab-back"), { repeating = true })
+hl.bind("ALT + ALT_L", island("tab-done"), { release = true, transparent = true, non_consuming = true })
+hl.bind("ALT + SHIFT + ALT_L", island("tab-done"), { release = true, transparent = true, non_consuming = true })
+hl.bind("SUPER + Tab", island("space"), { repeating = true, description = "Island: Switch workspace" })
+hl.bind("SUPER + SHIFT + Tab", island("space-back"), { repeating = true })
+hl.bind("SUPER + SUPER_L", island("space-done"), { release = true, transparent = true, non_consuming = true })
+hl.bind("SUPER + SHIFT + SUPER_L", island("space-done"), { release = true, transparent = true, non_consuming = true })
 hl.bind("SUPER + N", island("settings"), { description = "Island: Settings, music: Super + N, I, M" })
 for _, k in ipairs({ "I", "Z", "M" }) do hl.bind("SUPER + " .. k, island("settings")) end
 hl.bind("SUPER + A", island("notes"), { description = "Island: Notifications" })
+hl.bind("SUPER + B", island("style"), { description = "Island: Next bar style" })
 hl.bind("CTRL + SUPER + T", island("wallpaper"), { description = "Island: Wallpaper" })
 hl.bind("SUPER + SHIFT + W", island("wallpaper"))
-hl.bind("CTRL + ALT + Delete", run(bin .. "power-menu"), { description = "Screen: Power menu" })
-hl.bind("SUPER + ALT + C", run(bin .. "power-menu"))
+hl.bind("CTRL + ALT + Delete", island("power"), { description = "Island: Power menu" })
+hl.bind("SUPER + ALT + C", island("power"))
 -- its own script may start it again by itself, so only start one when none answers
 hl.bind("CTRL + SUPER + R", run("quickshell kill -c island; sleep 2.5; quickshell ipc -c island call island state || exec " .. bin .. "island"), { description = "Island: Restart the island" })
 hl.bind("SUPER + Slash", island("shortcuts"), { description = "Island: This list" })
@@ -179,8 +174,17 @@ for i = 1, 10 do
     hl.bind("SUPER + code:" .. numpad[i], hl.dsp.focus({ workspace = i }))
     hl.bind("SUPER + ALT + code:" .. numpad[i], hl.dsp.window.move({ workspace = i, follow = false }))
 end
-hl.bind("SUPER + mouse_down", hl.dsp.focus({ workspace = "e+1" }), { description = "Workspaces: Next, previous: Super + scroll" })
-hl.bind("SUPER + mouse_up", hl.dsp.focus({ workspace = "e-1" }))
+-- While the cube is open, Super + scroll turns the cube instead of switching workspaces behind it
+local function scroll(where, turn)
+    return function()
+        for _, l in ipairs(hl.get_layers()) do
+            if l.namespace == "island-scene" then hl.dispatch(island(turn)); return end
+        end
+        hl.dispatch(hl.dsp.focus({ workspace = where }))
+    end
+end
+hl.bind("SUPER + mouse_down", scroll("e+1", "scroll-down"), { description = "Workspaces: Next, previous: Super + scroll" })
+hl.bind("SUPER + mouse_up", scroll("e-1", "scroll-up"))
 -- one workspace back or on; with Shift the window comes along
 for _, k in ipairs({ "CTRL + SUPER + Left", "SUPER + Page_Up", "CTRL + SUPER + Page_Up", "CTRL + SUPER + BracketLeft", "CTRL + SUPER + mouse_up" }) do
     hl.bind(k, hl.dsp.focus({ workspace = "r-1" }), k == "CTRL + SUPER + Left" and { description = "Workspaces: Previous, next: Ctrl + Super + ← →" } or {})

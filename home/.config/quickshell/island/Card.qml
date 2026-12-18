@@ -1,13 +1,13 @@
 import QtQuick
 
-// Notifications, wallpapers, shortcuts, Wi-Fi and Bluetooth: one card that drops from where it was asked for
+// Apps, notifications, wallpapers, shortcuts, Wi-Fi and Bluetooth: one card that drops from where it was asked for
 Rectangle {
     id: c
     required property var sh
     readonly property string what: sh.menu || (sh.open === "settings" ? "" : sh.open)
     property string held: ""               // stays until the card has faded out
     onWhatChanged: if (what) held = what
-    readonly property real wide: ({ shortcuts: 1120, wifi: 380, bt: 380 })[held] ?? 480
+    readonly property real wide: ({ apps: 560, shortcuts: 1120, wifi: 380, bt: 380 })[held] ?? 480
     readonly property real middle: sh.at < 0 ? parent.width / 2 : sh.at
     width: Math.min(wide, parent.width - 20)
     x: Math.max(10, Math.min(parent.width - width - 10, middle - width / 2))
@@ -25,9 +25,10 @@ Rectangle {
         id: body
         x: 10; y: 10; width: parent.width - 20; height: item?.implicitHeight ?? 0
         active: c.shown > 0; focus: true; enabled: c.what !== ""
-        sourceComponent: ({ wifi: cWifi, bt: cBt, wallpaper: cWalls, shortcuts: cShortcuts, notes: cNotes })[c.held] ?? null
+        sourceComponent: ({ apps: cApps, wifi: cWifi, bt: cBt, wallpaper: cWalls, shortcuts: cShortcuts, notes: cNotes })[c.held] ?? null
         onLoaded: item.forceActiveFocus()
     }
+    Component { id: cApps; FocusScope { implicitHeight: i.implicitHeight; Apps { id: i; anchors.fill: parent; focus: true; sh: c.sh } Component.onCompleted: i.forceActiveFocus() } }
     Component { id: cWifi; Wifi { sh: c.sh } }
     Component { id: cBt; Bt { sh: c.sh } }
     Component { id: cShortcuts; Shortcuts { sh: c.sh } }

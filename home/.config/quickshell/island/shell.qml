@@ -1,6 +1,5 @@
-// The top bar (the moon dial) and everything that opens from it, plus notifications.
-// The rest of the desktop is the Hypr ecosystem: hyprlauncher, hyprlock (lock screen and power menu),
-// hyprpaper, hyprpolkitagent. Everything here runs in this one process; a panel exists only while it is open.
+// The top bar and everything that opens from it. Four styles (Dial, Visor, Tape, Swarm); only the chosen one is loaded.
+// Everything runs in this one process; a panel exists only while it is open.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -10,11 +9,12 @@ import Quickshell.Networking
 import Quickshell.Services.Mpris
 import Quickshell.Services.Notifications
 import Quickshell.Services.Pipewire
+import Quickshell.Services.Polkit
 import Quickshell.Services.UPower
 
 ShellRoot {
     id: root
-    property string open: ""            // "", settings (the bar's own big form), wallpaper, notes, shortcuts
+    property string open: ""            // "", settings (the bar's own big form), apps, wallpaper, notes, shortcuts
     property string menu: ""            // "", wifi, bt: a list on top of whatever is open
     property real at: -1                // where the card belongs on the screen, -1 = middle
     property real below: 0
@@ -22,12 +22,15 @@ ShellRoot {
     property var toast: null
     readonly property bool silent: Theme.saved.silent
     readonly property date date: clock.date
+    property bool power: false          // the power menu
     Component.onCompleted: { Quickshell.watchFiles = false; Sfx.start() }     // quitting after a live reload crashes Quickshell 0.3.2; Ctrl+Super+R restarts instead
     onOpenChanged: { if (!open) menu = ""; Sfx.play(open ? "panel-open" : "panel-close") }
     onMenuChanged: if (menu || open) Sfx.play(menu ? "layer-open" : "layer-close")
+    onPowerChanged: Sfx.play(power ? "layer-open" : "layer-close")
     onRecordingChanged: if (recording) Sfx.recording = true; else { Sfx.recording = false; Sfx.play("rec-stop") }
     function show(p) {
-        if (p === "power" || p === "apps") { menu = ""; open = ""; Quickshell.execDetached(p === "power" ? [Theme.home + "/.local/bin/power-menu"] : ["hyprlauncher"]); return }
+        if (cube.active || Date.now() - cube.endedAt < 250) return       // letting go of Super after the cube
+        if (p === "power") { if (!power) Hyprland.refreshToplevels(); menu = ""; open = ""; power = !power; return }
         if (p === "wifi" || p === "bt") { at = -1; below = 0; menu = menu === p ? "" : p; return }
         toast = null; osd = ""; menu = ""; at = -1; below = 0; open = open === p ? "" : p }
     function showAt(p, item) { show(p); if (open === p) at = item.mapToItem(null, item.width / 2, 0).x }
@@ -37,7 +40,7 @@ ShellRoot {
         const c = item.mapToItem(null, item.width / 2, item.height)
         toast = null; osd = ""; if (open !== "settings") open = ""
         at = c.x; below = open ? c.y + 8 : 0; menu = menu === p ? "" : p }
-    // the status icons
+    // the status icons do the same in every style
     function tapIcon(k, item) {
         switch (k) {
         case "bell": showAt("notes", item); break
@@ -108,7 +111,7 @@ ShellRoot {
         for (const l of [5, 10, 20]) if (charge <= l && warned > l) { warned = l; Quickshell.execDetached(["notify-send", "-h", "boolean:suppress-sound:true", "-u", l < 20 ? "critical" : "normal", "Battery low", `${charge}% left. Plug in the charger.`]); break }
     }
 
-    // --- what the bar shows
+    // --- what every style shows
     readonly property string view: open === "settings" ? "open" : osd ? "osd" : toast ? "note" : "idle"
     readonly property bool lone: !!ToplevelManager.activeToplevel?.fullscreen && view !== "open"     // over a full screen window only the message itself
     readonly property string time: Qt.formatTime(clock.date, "HH:mm")
@@ -131,13 +134,18 @@ ShellRoot {
     }
     readonly property var tools: [
         { k: "shot", glyph: "camera", text: "Screenshot" }, { k: "rec", glyph: "rec", text: recording ? "Stop" : "Record", hot: recording }, { k: "pick-colour", glyph: "drop", text: "Colour" },
-        { k: "wallpaper", glyph: "picture", text: "Wallpaper" }, { k: "shortcuts", glyph: "keys", text: "Shortcuts" }, { k: "power", glyph: "off", text: "Power" }]
-    function use(k) { if (k === "power" || k === "wallpaper" || k === "shortcuts") show(k); else tool(k) }
+        { k: "wallpaper", glyph: "picture", text: "Wallpaper" }, { k: "shortcuts", glyph: "keys", text: "Shortcuts" }, { k: "style", glyph: "style", text: "Bar style" }]
+    function use(k) { if (k === "style") nextStyle(); else if (k === "wallpaper" || k === "shortcuts") show(k); else tool(k) }
     function setLevel(k, v) { v = Math.max(0, Math.min(1, v)); if (k === "bright") { Sfx.note(v); setBright(v) } else { Sfx.play("audio-volume-change"); setVolume(v) } }
     function turnVolume(steps) { setVolume(Math.max(0, Math.min(1, volume + steps * .05))) }
     property real spaceTurn: 0
     function turnSpace(steps) { spaceTurn += steps; if (Math.abs(spaceTurn) < 1) return; const n = ws - Math.sign(spaceTurn); spaceTurn = 0; if (n > 0 && n <= 10) goto(n) }
 
+    // --- the styles
+    readonly property var styles: ["dial", "visor", "tape", "swarm"]
+    readonly property string style: styles.includes(Theme.saved.bar) ? Theme.saved.bar : "dial"
+    function nextStyle(by) { Theme.saved.bar = styles[(styles.indexOf(style) + (by ?? 1) + styles.length) % styles.length]; Sfx.play("toggle") }
+    GlobalShortcut { appid: "island"; name: "style"; onPressed: root.nextStyle() }
     GlobalShortcut { appid: "island"; name: "bt"; onPressed: root.show("bt") }
 
     // --- music: the one that plays, else the last one that can
@@ -180,6 +188,30 @@ ShellRoot {
     Timer { id: toastEnd; interval: 5000; onTriggered: root.toast = null }
     Connections { target: root.toast; ignoreUnknownSignals: true; function onClosed() { root.toast = null } }
 
+    // --- windows, most recent first (Alt+Tab)
+    property var recent: []
+    property var windows: []
+    Connections { target: Hyprland; function onActiveToplevelChanged() { const a = Hyprland.activeToplevel?.address; if (a && !cube.active) root.recent = [a, ...root.recent.filter(x => x !== a)].slice(0, 50) } }
+    function listWindows() {
+        const rank = t => { const i = recent.indexOf(t.address); return t.address === Hyprland.activeToplevel?.address ? -1 : i < 0 ? 99 + (t.lastIpcObject?.focusHistoryID ?? 99) : i }
+        windows = Hyprland.toplevels.values.filter(t => t.wayland && (t.workspace?.id ?? 0) > 0).sort((a, b) => rank(a) - rank(b))
+    }
+    function focusWindow(t) { Hyprland.dispatch(`hl.dsp.focus({ window = "address:0x${t.address.replace(/^0x/, "")}" })`) }
+    Cube { id: cube; sh: root }
+    // --- password prompts (pkexec and friends): Gate.qml, only while one is open
+    PolkitAgent { id: polkit; onAuthenticationRequestStarted: root.gateFlow = polkit.flow }
+    property var gateFlow: null
+    LazyLoader { active: root.gateFlow !== null; Gate { flow: root.gateFlow; onFinished: root.gateFlow = null } }
+    LazyLoader { active: root.power; Power { sh: root } }
+    GlobalShortcut { appid: "island"; name: "tab"; onPressed: cube.step("windows", 1) }
+    GlobalShortcut { appid: "island"; name: "tab-back"; onPressed: cube.step("windows", -1) }
+    GlobalShortcut { appid: "island"; name: "scroll-down"; onPressed: cube.scroll(-120) }      // Super + scroll while the cube is open
+    GlobalShortcut { appid: "island"; name: "scroll-up"; onPressed: cube.scroll(120) }
+    GlobalShortcut { appid: "island"; name: "space"; onPressed: cube.step("workspaces", 1) }
+    GlobalShortcut { appid: "island"; name: "space-back"; onPressed: cube.step("workspaces", -1) }
+    GlobalShortcut { appid: "island"; name: "tab-done"; onPressed: if (cube.mode === "windows") cube.done(); onReleased: if (cube.mode === "windows") cube.done() }
+    GlobalShortcut { appid: "island"; name: "space-done"; onPressed: if (cube.mode !== "windows") cube.done(); onReleased: if (cube.mode !== "windows") cube.done() }
+
     // --- screenshot, recording, colour picker: small scripts in ~/.local/bin
     property bool recording: false
     Process { running: true; command: ["pgrep", "-x", "gpu-screen-reco"]; stdout: StdioCollector { onStreamFinished: if (text.trim()) root.recording = true } }
@@ -190,6 +222,7 @@ ShellRoot {
     // --- Hyprland
     readonly property int ws: Hyprland.focusedWorkspace?.id ?? 1
     function goto(n) { Hyprland.dispatch(`hl.dsp.focus({ workspace = "${n}" })`) }
+    function logout() { Hyprland.dispatch("hl.dsp.exit()") }
     GlobalShortcut { appid: "island"; name: "apps"; onPressed: root.show("apps") }
     GlobalShortcut { appid: "island"; name: "settings"; onPressed: root.show("settings") }
     GlobalShortcut { appid: "island"; name: "wifi"; onPressed: root.show("wifi") }
@@ -200,16 +233,28 @@ ShellRoot {
     GlobalShortcut { appid: "island"; name: "bright"; onPressed: { brightSoon.restart(); root.pop("bright") } }
     IpcHandler {
         target: "island"
-        function panel(name: string): void { root.menu = ""; root.at = -1; root.below = 0; if (name === "wifi" || name === "bt") root.menu = name; else root.open = name === "none" ? "" : name }
+        function panel(name: string): void { root.menu = ""; root.at = -1; root.below = 0; if (name === "power") root.power = true; else { root.power = false; if (name === "wifi" || name === "bt") root.menu = name; else root.open = name === "none" ? "" : name } }
+        function style(name: string): string { if (root.styles.includes(name)) Theme.saved.bar = name; return root.style }
+        function scroll(d: real): string { cube.scroll(d); return cube.target }
+        function turn(kind: string, n: int): void { if (n) cube.step(kind, n); else cube.stop() }
         function locked(on: bool): void { Sfx.locked = on }
+        function agent(): string { return JSON.stringify({ registered: polkit.isRegistered, active: polkit.isActive, open: root.gateFlow !== null }) }
         function recording(on: bool): void { root.recording = on }
-        function state(): string { return JSON.stringify({ loaded: bar.status === Loader.Ready, open: root.open, menu: root.menu, bt: Blue.on, osd: root.osd, toast: !!root.toast, ws: root.ws, volume: root.volume, bright: root.bright, wifi: root.wifiName, battery: root.batteryText, notes: root.notes.length }) }
+        function state(): string { return JSON.stringify({ style: root.style, loaded: bar.status === Loader.Ready, open: root.open, menu: root.menu, bt: Blue.on, osd: root.osd, toast: !!root.toast, ws: root.ws, volume: root.volume, bright: root.bright, wifi: root.wifiName, battery: root.batteryText, notes: root.notes.length }) }
     }
 
-    // --- wallpaper: hyprpaper draws it; the island only says which one
-    function wallpaper() { Quickshell.execDetached(["sh", "-c", 'hyprctl hyprpaper wallpaper ",$1,cover" >/dev/null 2>&1', "_", Theme.wallpaper]) }
-    Connections { target: Theme; function onWallpaperChanged() { root.wallpaper() } }
-    Timer { interval: 1500; running: true; onTriggered: root.wallpaper() }      // hyprpaper may start after the island
+    // --- wallpaper
+    PanelWindow {
+        anchors { top: true; bottom: true; left: true; right: true }
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.layer: WlrLayer.Background
+        WlrLayershell.namespace: "island-wallpaper"
+        mask: Region {}
+        color: Theme.bg
+        Image { anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false; retainWhileLoading: true
+            sourceSize: Qt.size(1920, 1080); source: "file://" + Theme.wallpaper
+            opacity: status === Image.Ready || opacity === 1 ? 1 : 0; Behavior on opacity { NumberAnimation { duration: 400 } } }
+    }
 
     // --- the bar
     PanelWindow {       // only keeps the space free, so windows never move when the bar itself comes and goes
@@ -244,7 +289,10 @@ ShellRoot {
             Loader {
                 id: bar
                 anchors.fill: parent
-                source: "Dial.qml"
+                property int tries: 0
+                source: ({ dial: "Dial.qml", visor: "Visor.qml", tape: "Tape.qml", swarm: "Swarm.qml" })[root.style]
+                onSourceChanged: root.menu = ""
+                onStatusChanged: if (status === Loader.Error && tries++ < 4) Qt.callLater(root.nextStyle)     // a broken style must not take the bar away
                 Binding { target: bar.item; property: "sh"; value: root; when: bar.status === Loader.Ready }
             }
             Card { id: card; sh: root }

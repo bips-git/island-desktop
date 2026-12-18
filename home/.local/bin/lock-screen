@@ -1,36 +1,44 @@
 #!/bin/bash
-# lock-screen                  lock now (returns once the screen is covered)
-# lock-screen suspend          lock, then sleep
-# lock-screen still            lock at once, Eclipse, no fade (before sleep, so waking never shows the desktop)
-# lock-screen eclipse|aperture lock with that face
-# Two faces take turns: Eclipse (hyprlock.conf) and Aperture (hyprlock-aperture.conf), both hyprlock.
-# Their pictures come from ~/.local/bin/lock-art (drawn again whenever the wallpaper changes).
+# lock-screen          lock now (returns once the screen is covered)
+# lock-screen suspend  lock, then sleep
+# lock-screen still    lock at once, without the way in (used before sleep, so waking never shows the desktop)
+# lock-screen try      practice: nothing is locked; after one right password the island lock is used
+#                      (lock-screen try eclipse, lock-screen try aperture: practise with that one)
+# Two faces take turns: Eclipse and Aperture.
+# Until practice has worked once, and whenever the island lock fails, hyprlock does the job.
 run=${XDG_RUNTIME_DIR:?}
-last=${XDG_STATE_HOME:-$HOME/.local/state}/island-lock.face
-art=${XDG_CACHE_HOME:-$HOME/.cache}/island/lock
+ok=${XDG_STATE_HOME:-$HOME/.local/state}/island-lock.ok
+dir=$HOME/.config/quickshell/island-lock
+desk=$run/island-lock.jpg                     # picture of the desktop for the way in and out: in memory, gone after unlocking
+picture() { rm -f "$desk"; (umask 077; timeout .7 grim -t jpeg -q 85 "$desk") && export LOCK_DESK=$desk || rm -f "$desk"; }
+face() {                                     # the other one than last time, unless one is asked for
+	local last=${ok%/*}/island-lock.face next=${1:-}
+	[[ $next == eclipse || $next == aperture ]] || { [[ $(cat "$last" 2>/dev/null) == eclipse ]] && next=aperture || next=eclipse; }
+	mkdir -p "${last%/*}"; echo "$next" >"$last"; export LOCK_FACE=$next
+}
 locked() { [[ $(timeout 1 hyprctl locked) == true ]]; }
-
-# the power menu is a hyprlock too: close it, so it never stands in for the real lock
-"$HOME/.local/bin/power-menu" close
-
-face=${1:-}
-case $face in
-eclipse | aperture) ;;
-still) face=eclipse ;;
-*) [[ $(cat "$last" 2>/dev/null) == eclipse ]] && face=aperture || face=eclipse ;;
+keep() {
+	exec 8>"$run/island-lock.one"; flock -n 8 || exit 0
+	tell() { timeout 1 quickshell ipc -c island call island locked "$1" >/dev/null 2>&1 8>&-; }     # the desktop's own sounds wait
+	trap 'tell false' EXIT; tell true &
+	if [[ -e $ok ]]; then
+		face; quickshell -p "$dir" 8>&- ; rc=$?; rm -f "$desk"
+		[[ $rc == 10 ]] && exit 0
+		# it crashed: Hyprland stays locked, so allow hyprlock to take over
+		hyprctl eval 'hl.config({ misc = { allow_session_lock_restore = true } })'
+	fi
+	for _ in 1 2 3; do hyprlock 8>&- && break; sleep 1; done
+}
+case ${1:-} in
+try)
+	face "${2:-}"; picture; LOCK_TRY=1 quickshell -p "$dir"; rc=$?; rm -f "$desk"
+	if [[ $rc == 10 ]]; then mkdir -p "${ok%/*}"; touch "$ok"; notify-send "Lock screen is on" "Your password works. Super+L locks the screen."; fi
+	exit ;;
+_keep) keep; exit ;;
 esac
-mkdir -p "${last%/*}"; echo "$face" >"$last"
-[[ -e $art/$face.png ]] || "$HOME/.local/bin/lock-art" "$face"
-conf=$HOME/.config/hypr/hyprlock.conf; [[ $face == aperture ]] && conf=$HOME/.config/hypr/hyprlock-aperture.conf
-opts=(); [[ ${1:-} == still ]] && opts=(--no-fade-in --immediate-render)
-
-if ! locked; then
-	# the island keeps its sounds quiet while locked; hyprlock is tried three times if it fails to start
-	setsid -f sh -c '
-		quickshell ipc -c island call island locked true >/dev/null 2>&1
-		for i in 1 2 3; do hyprlock "$@" && break; sleep 1; done
-		quickshell ipc -c island call island locked false >/dev/null 2>&1' _ -c "$conf" "${opts[@]}" >"$run/island-lock.log" 2>&1
-fi
+unset LOCK_DESK
+[[ -n ${1:-} || ! -e $ok ]] || locked || picture
+locked || setsid -f "$0" _keep >"$run/island-lock.log" 2>&1
 for _ in {1..40}; do locked && break; sleep .1; done
-if [[ ${1:-} == suspend ]]; then sleep .5; exec systemctl suspend; fi
+if [[ ${1:-} == suspend ]]; then sleep .5; exec loginctl suspend; fi
 locked

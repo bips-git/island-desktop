@@ -7,10 +7,6 @@ hyprland
 xdg-desktop-portal-hyprland
 xdg-desktop-portal-gtk
 hyprlock
-hyprpaper
-hyprlauncher
-hyprpolkitagent
-hyprshutdown
 hypridle
 hyprpicker
 quickshell
@@ -22,6 +18,7 @@ qt6-imageformats
 qt6-shadertools
 qt6ct
 xorg-xwayland
+polkit
 
 # sound, Bluetooth, power, network
 pipewire

@@ -73,7 +73,10 @@ for p in [*(C / "mozilla/firefox").glob("*.default*"), *(H / ".mozilla/firefox")
 #urlbar-background {{ border-radius: 10px !important; border-color: transparent !important; }}
 .titlebar-buttonbox-container {{ display: none !important; }}
 """)
-# hyprlock (lock screens, power menu), hyprtoolkit apps (hyprlauncher, hyprpolkitagent...) and hyprpaper's next start
-subprocess.Popen([H / ".local/bin/lock-art"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+# hyprtoolkit apps (hyprpwcenter, the volume mixer)
+hk = lambda h: "0xff" + h[1:]
+put(C / "hypr/hyprtoolkit.conf", "# written by ~/.local/bin/paint\n" + "".join(f"{k} = {v}\n" for k, v in dict(
+    background=hk(deep), base=hk(bg), alternate_base=hk(raised), text=hk(fg), bright_text=hk(fg), accent=hk(accent), accent_secondary=hk(mix(accent, bg, .25)),
+    font_family="Adwaita Sans", font_family_monospace="Fantasque Sans Mono", icon_theme="Tela-circle-dark", rounding_large=16, rounding_small=10).items()))
 art = H / ".local/bin/fetch-art"                                        # the distro logo in the terminal
 if art.exists(): subprocess.Popen([art], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
