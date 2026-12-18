@@ -1,0 +1,71 @@
+#!/bin/bash
+# power-menu            open the planet power menu (hyprlock with ~/.config/hypr/hyprlock-power.conf)
+# power-menu go N       a moon was pressed: 0 lock, 1 sleep, 2 log out, 3 restart, 4 shut down
+# power-menu cancel     a click beside the moons: first un-asks, then goes back
+# power-menu close      go back without doing anything (also used by lock-screen)
+# power-menu name N | hint | count    the menu's changing text (hyprlock asks again after SIGUSR2)
+# Log out, restart and shut down ask once ("press again"); they go through hyprshutdown, so apps can save and close.
+run=${XDG_RUNTIME_DIR:?}/power-menu
+conf=$HOME/.config/hypr/hyprlock-power.conf
+names=("Lock" "Sleep" "Log out" "Restart" "Shut down")
+mkdir -p "$run"
+
+pid() { local p; p=$(cat "$run/pid" 2>/dev/null) && kill -0 "$p" 2>/dev/null && echo "$p"; }
+redraw() { local p; p=$(pid) && kill -USR2 "$p"; }
+close() {
+	local p; p=$(pid) || return 0
+	kill -USR1 "$p"                                   # hyprlock's own way out: unlock
+	for _ in {1..30}; do kill -0 "$p" 2>/dev/null || break; sleep .05; done
+	rm -f "$run/pid" "$run/armed"
+}
+now() { date +%s%N; }
+windows() { hyprctl -j clients 2>/dev/null | jq '[.[] | select(.workspace.id > 0)] | length' 2>/dev/null || echo 0; }
+
+case ${1:-} in
+'')
+	pid >/dev/null && exit 0
+	[[ $(timeout 1 hyprctl locked) == true ]] && exit 0            # never on top of the real lock screen
+	[[ -e ${XDG_CACHE_HOME:-$HOME/.cache}/island/lock/power.png ]] || "$HOME/.local/bin/lock-art" power
+	rm -f "$run/armed" "$run/pressed"
+	echo "$(windows)" >"$run/windows"
+	hyprlock -c "$conf" & echo $! >"$run/pid"
+	wait; rm -f "$run/pid" "$run/armed" ;;
+go)
+	n=${2:?}; [[ $n =~ ^[0-4]$ ]] || exit 1
+	# one press can reach two widgets (the moon and its name): count it once
+	last=$(cat "$run/pressed" 2>/dev/null); echo "$n $(now)" >"$run/pressed"
+	[[ $last == "$n "* ]] && (( $(now) - ${last#* } < 400000000 )) && exit 0
+	case $n in
+	0) close; setsid -f "$HOME/.local/bin/lock-screen" ;;
+	1) close; setsid -f "$HOME/.local/bin/lock-screen" suspend ;;
+	*)
+		if [[ $(cat "$run/armed" 2>/dev/null) != "$n" ]]; then echo "$n" >"$run/armed"; redraw; exit 0; fi
+		close
+		case $n in
+		2) setsid -f hyprshutdown -t "Logging out…" ;;
+		3) setsid -f hyprshutdown -t "Restarting…" -p "systemctl reboot" ;;
+		4) setsid -f hyprshutdown -t "Shutting down…" -p "systemctl poweroff" ;;
+		esac ;;
+	esac ;;
+cancel)
+	sleep .15                                        # the full-screen catcher also hears clicks on the moons
+	last=$(cat "$run/pressed" 2>/dev/null)
+	[[ -n $last ]] && (( $(now) - ${last#* } < 600000000 )) && exit 0
+	if [[ -e $run/armed ]]; then rm -f "$run/armed"; redraw; else close; fi ;;
+close) close ;;
+name)
+	n=${2:?}
+	if [[ $(cat "$run/armed" 2>/dev/null) == "$n" ]]; then echo "<b>${names[$n]}?</b>"; else echo "${names[$n]}"; fi ;;
+count)
+	w=$(cat "$run/windows" 2>/dev/null || echo 0)
+	case $w in 0) echo "no windows open" ;; 1) echo "1 window open" ;; *) echo "$w windows open" ;; esac ;;
+hint)
+	a=$(cat "$run/armed" 2>/dev/null)
+	if [[ -n $a ]]; then
+		w=$(cat "$run/windows" 2>/dev/null || echo 0)
+		(( w > 0 )) && echo "Press ${names[$a]} again: open apps are asked to close first" || echo "Press ${names[$a]} again"
+	else
+		echo "Choose a moon, or click anywhere else to go back"
+	fi ;;
+*) sed -n '2,8s/^# //p' "$0"; exit 1 ;;
+esac

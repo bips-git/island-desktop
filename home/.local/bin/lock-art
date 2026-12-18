@@ -1,0 +1,202 @@
+#!/usr/bin/python3 -I
+"""Draw the still pictures behind hyprlock: Eclipse, Aperture and the power menu's planet.
+They are Island's shaders (corona.frag, blades.frag) worked out once per wallpaper, so hyprlock
+only has to show pictures. Also writes the colours hyprlock and hyprtoolkit use.
+Reads ~/.config/island/colors.json. Writes ~/.cache/island/lock/ and ~/.config/hypr/island-colors.conf,
+~/.config/hypr/hyprtoolkit.conf. Run by ~/.local/bin/paint whenever the colours change."""
+import json, math, os, subprocess, sys
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFilter
+
+H = Path.home(); C = H / ".config"
+OUT = Path(os.environ.get("XDG_CACHE_HOME", H / ".cache")) / "island/lock"
+c = json.loads((C / "island/colors.json").read_text())
+
+def rgb(h): return tuple(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
+def hx(t): return "%02x%02x%02x" % tuple(max(0, min(255, round(x * 255))) for x in t)
+bg, raised, accent, dim, fg, ink = (rgb(c[k]) for k in ("bg", "raised", "accent", "dim", "fg", "ink"))
+hot, blue = rgb("#ff6a4a"), rgb("#8fb2ff")
+
+def screen():
+    try:
+        m = json.loads(subprocess.run(["hyprctl", "-j", "monitors"], capture_output=True, text=True, timeout=2).stdout)[0]
+        return m["width"], m["height"]
+    except Exception:
+        return 1920, 1080
+W, HT = screen()
+
+# --- the shaders' own helpers, as in corona.frag
+def fract(x): return x - math.floor(x)
+def hash2(x, y):
+    a, b, d = fract(x * .1031), fract(y * .1031), fract(x * .1031)
+    dd = a * (b + 33.33) + b * (d + 33.33) + d * (a + 33.33)
+    a, b, d = a + dd, b + dd, d + dd
+    return fract((a + b) * d)
+def noise(x, y):
+    ix, iy = math.floor(x), math.floor(y); fx, fy = x - ix, y - iy
+    fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+    a, b = hash2(ix, iy), hash2(ix + 1, iy); d, e = hash2(ix, iy + 1), hash2(ix + 1, iy + 1)
+    return (a + (b - a) * fx) + ((d + (e - d) * fx) - (a + (b - a) * fx)) * fy
+def smooth(a, b, x):
+    t = max(0., min(1., (x - a) / (b - a))); return t * t * (3 - 2 * t)
+
+def corona(w, h, tint, rim, cy, scale=4):
+    """corona.frag at 1/scale size, made smooth again by the enlargement (the light has no hard edges)."""
+    sw, sh = w // scale, h // scale; aspect = w / h
+    img = Image.new("RGB", (sw, sh)); px = img.load()
+    for j in range(sh):
+        v = (j + .5) / sh - cy
+        for i in range(sw):
+            u = ((i + .5) / sw - .5) * aspect
+            r = math.hypot(u, v) or 1e-5; wx, wy = u / r, v / r
+            fall = max(r - rim, 0.)
+            st = (noise(wx * 1.7 + 9.37, wy * 1.7 + 9.37) * .75 + noise(wx * 5 + 31.43, wy * 5 + 31.43) * .28
+                  + noise(wx * 13 + 70.29, wy * 13 + 70.29) * .07 + .22 * abs(wx * .878 - wy * .479))
+            k = (math.exp(-fall * (11 - st * 8.5)) * (.35 + st * .8) + math.exp(-fall * 80) * .4) * .95
+            px[i, j] = tuple(round(min(1, t * k) * 255) for t in tint)
+    return img.resize((w, h), Image.BICUBIC)
+
+def ImageChops_add(a, b):
+    from PIL import ImageChops
+    return ImageChops.add(a, b)
+
+def wallpaper(w, h):
+    try:
+        im = Image.open(c.get("wallpaper", "")).convert("RGB")
+    except Exception:
+        return Image.new("RGB", (w, h), tuple(round(x * 255) for x in bg))
+    s = max(w / im.width, h / im.height)
+    im = im.resize((math.ceil(im.width * s), math.ceil(im.height * s)), Image.LANCZOS)
+    l, t = (im.width - w) // 2, (im.height - h) // 2
+    return im.crop((l, t, l + w, t + h))
+
+def disc(img, cx, cy, r, colour, ss=4):
+    """A planet with a clean edge: drawn 4x bigger and made small again."""
+    m = Image.new("L", (img.width * ss, img.height * ss)); ImageDraw.Draw(m).ellipse(((cx - r) * ss, (cy - r) * ss, (cx + r) * ss, (cy + r) * ss), fill=255)
+    m = m.resize(img.size, Image.LANCZOS)
+    img.paste(Image.new("RGB", img.size, tuple(round(x * 255) for x in colour)), (0, 0), m)
+
+def ring(img, cx, cy, r, colour, width, alpha=1., ss=4):
+    m = Image.new("L", (img.width * ss, img.height * ss)); d = ImageDraw.Draw(m)
+    d.ellipse(((cx - r) * ss, (cy - r) * ss, (cx + r) * ss, (cy + r) * ss), outline=round(255 * alpha), width=round(width * ss))
+    img.paste(Image.new("RGB", img.size, tuple(round(x * 255) for x in colour)), (0, 0), m.resize(img.size, Image.LANCZOS))
+
+def eclipse():
+    """Eclipse: the wallpaper, nearly dark; the planet in front of the light."""
+    rim, cy = .285, .45
+    warm = tuple(x * .65 + .35 for x in accent)
+    sky = tuple(x * m for x, m in zip(bg, (.22, .2, .22)))
+    img = Image.blend(wallpaper(W, HT), Image.new("RGB", (W, HT), tuple(round(x * 255) for x in sky)), .84)
+    img = ImageChops_add(img, corona(W, HT, tuple(x * .74 for x in warm), rim, cy))
+    disc(img, W / 2, HT * cy, HT * rim, tuple(x * m for x, m in zip(bg, (.2, .2, .24))))
+    ring(img, W / 2, HT * cy, HT * rim, warm, max(1.5, HT / 600), .5)
+    return img
+
+def aperture(scale=2):
+    """Aperture: nine shutter blades (blades.frag) around an opening; the opening stays see-through,
+    so hyprlock's picture of the desktop shows in it."""
+    A = 2 * math.pi / 9; aspect = W / HT; cy = .43
+    far = math.hypot(aspect / 2, .57) + .04; gap = .245
+    twist = -.9 * gap / far + .35; light = -2.2
+    sw, sh = W // scale, HT // scale; dot = 1 / sh
+    half = gap * math.tan(A / 2); n0 = twist + A / 2
+    edge = accent; metal = bg
+    dirs = [(math.cos(n0 + i * A), math.sin(n0 + i * A), n0 + i * A) for i in range(9)]
+    pv = (math.cos(n0 - A), math.sin(n0 - A))
+    img = Image.new("RGBA", (sw, sh)); px = img.load()
+    for j in range(sh):
+        y = (j + .5) / sh - cy
+        for i in range(sw):
+            x = ((i + .5) / sw - .5) * aspect
+            prev = x * pv[0] + y * pv[1] - gap; deep = -9; own, before, at = 1., -1., 0.
+            for gx, gy, g in dirs:
+                d = x * gx + y * gy - gap
+                if d > deep: deep = d
+                if d > 0 and prev <= 0: own, before, at = d, -prev, g
+                prev = d
+            cover = smooth(-dot, dot * .2, deep)
+            if cover <= 0:
+                px[i, j] = (8, 10, 18, 87); continue                  # the opening: a little darker than the desktop
+            if at == 0: at = math.atan2(y, x); own, before = 0., 1.
+            li = .5 + .5 * math.cos(at - light); lb = .5 + .5 * math.cos(at - A - light)
+            k = (.42 + li * .85) * (1.16 + (.74 - 1.16) * smooth(0, .75, own)) * (1 - .42 * math.exp(-before * 22))
+            t = x * -math.sin(at) + y * math.cos(at) + half; tp = x * -math.sin(at - A) + y * math.cos(at - A) + half
+            l1 = (1 - smooth(0, dot * 1.6, own)) * math.exp(-max(t, 0) * 2.6) * (.55 + .45 * li)
+            l2 = (1 - smooth(0, dot * 1.1, before)) * math.exp(-max(tp, 0) * 2.6) * (.55 + .45 * lb)
+            e = max(0., min(1., max(l1, l2)))
+            col = [m * k * (1 - e) + ed * e for m, ed in zip(metal, edge)]
+            a = cover + (87 / 255) * (1 - cover)
+            px[i, j] = (*(round(max(0, min(1, v)) * 255) for v in col), round(a * 255))
+    return img.resize((W, HT), Image.LANCZOS), gap, cy
+
+def power():
+    """The power menu's planet: the light around it, over a see-through dark (the desktop shows a little)."""
+    s = HT / 720; rim = 150 * s; cx, cy = W / 2, 300 * s
+    soft = tuple(x * .7 + .3 for x in accent)
+    lightimg = corona(W, HT, soft, rim / HT, cy / HT)
+    dark = tuple(x * m for x, m in zip(bg, (.3, .3, .34)))
+    base = Image.new("RGB", (W, HT), tuple(round(x * 255 * .9) for x in dark))
+    img = ImageChops_add(base, lightimg)
+    disc(img, cx, cy, rim, tuple(x * m for x, m in zip(bg, (.2, .2, .24))))
+    ring(img, cx, cy, rim, soft, max(1.5, HT / 600), .45)
+    out = img.convert("RGBA")
+    # 90 % cover where it is dark, all of it where the light or the planet is
+    a = Image.eval(img.convert("L"), lambda v: 230 + min(25, v // 2))
+    m = Image.new("L", (W, HT)); ImageDraw.Draw(m).ellipse((cx - rim - 2, cy - rim - 2, cx + rim + 2, cy + rim + 2), fill=255)
+    a.paste(255, (0, 0), m)
+    out.putalpha(a)
+    return out
+
+def colours(gap, cy):
+    """Colours and sizes for the hyprlock and hyprtoolkit configs (hyprlang variables)."""
+    lh = HT                     # hyprlock places and sizes everything in real screen pixels
+    warm = tuple(x * .65 + .35 for x in accent)
+    planet = tuple(x * m for x, m in zip(bg, (.2, .2, .24)))
+    v = dict(bg=bg, raised=raised, accent=accent, dim=dim, fg=fg, ink=ink, warm=warm, planet=planet, hot=hot, blue=blue)
+    lines = [f"${k} = rgb({hx(x)})" for k, x in v.items()]
+    lines += [f"$art = {OUT}", "$font = Fantasque Sans Mono", "$sans = Adwaita Sans", "$icons = Symbols Nerd Font Mono", f"$lh = {lh}"]
+    L = lambda name, x: lines.append(f"${name} = {round(x)}")
+    # Eclipse: the planet is the password field, its rim the ring; time above the beads, day below
+    ec = lh * (.5 - .45)
+    L("e_size", lh * .57); L("e_y", ec); L("e_time", lh * .118); L("e_time_y", ec + lh * .085)
+    L("e_text", lh * .0225); L("e_day_y", ec - lh * .085); L("e_info_y", ec - lh * .145)
+    # Aperture: time in the opening, the beads just under it, day and battery at the bottom
+    ac = lh * (.5 - cy)
+    L("a_time", lh * .105); L("a_y", ac); L("a_field_w", lh * .3); L("a_field_h", lh * .045); L("a_field_y", ac - lh * (gap * 1.0642 + .035))
+    L("a_text", lh * .0245); L("a_day_y", lh * (.5 - .868)); L("a_info_y", lh * (.5 - .91))
+    # power menu: the planet, the five moons around its lower half, a line under them
+    s = lh / 720; pc = lh * (.5 - 300 / 720)
+    L("p_y", pc); L("p_time", lh * .085); L("p_time_y", pc + lh * .02); L("p_text", 16 * s); L("p_count_y", pc - lh * .06)
+    for i in range(5):
+        a = math.radians(90 + (2 - i) * 29); d = 248 * s
+        L(f"m{i}x", math.cos(a) * d); L(f"m{i}y", pc - math.sin(a) * d); L(f"m{i}ly", pc - math.sin(a) * d - 50 * s)
+    L("moon", 62 * s); L("moon_round", 31 * s); L("moon_glyph", 22 * s); L("moon_label", 15 * s); L("p_hint_y", pc - 248 * s - 100 * s)
+    return "# written by ~/.local/bin/lock-art from the wallpaper's colours\n" + "\n".join(lines) + "\n"
+
+def put(path, write):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".new"); write(tmp); tmp.replace(path)
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    only = sys.argv[1:] or ["eclipse", "aperture", "power"]
+    gap, cy = .245, .43
+    if "eclipse" in only: put(OUT / "eclipse.png", lambda p: eclipse().save(p, "PNG"))
+    if "aperture" in only:
+        im, gap, cy = aperture(); put(OUT / "aperture.png", lambda p: im.save(p, "PNG"))
+    if "power" in only: put(OUT / "power.png", lambda p: power().save(p, "PNG"))
+    put(C / "hypr/island-colors.conf", lambda p: p.write_text(colours(gap, cy)))
+    if c.get("wallpaper"):
+        put(C / "hypr/island-wallpaper.conf", lambda p: p.write_text(
+            "# written by ~/.local/bin/lock-art: the island's wallpaper, for hyprpaper's next start\n"
+            + f"wallpaper {{\n    monitor =\n    path = {c['wallpaper']}\n    fit_mode = cover\n}}\n"))
+    a = lambda x: "0xff" + hx(x)
+    put(C / "hypr/hyprtoolkit.conf", lambda p: p.write_text(
+        "# written by ~/.local/bin/lock-art from the wallpaper's colours (hyprlauncher, hyprpolkitagent, hyprpwcenter...)\n"
+        + f"background = {a(tuple(x * .78 for x in bg))}\nbase = {a(bg)}\nalternate_base = {a(raised)}\ntext = {a(fg)}\nbright_text = {a(fg)}\n"
+        + f"accent = {a(accent)}\naccent_secondary = {a(tuple(x * .8 for x in accent))}\n"
+        + "font_family = Adwaita Sans\nfont_family_monospace = Fantasque Sans Mono\nicon_theme = Tela-circle-dark\n"
+        + "rounding_large = 16\nrounding_small = 10\nfont_size = 11\nsmall_font_size = 10\nh1_size = 19\nh2_size = 15\nh3_size = 13\n"))
+
+if __name__ == "__main__":
+    main()

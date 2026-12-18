@@ -1,9 +1,21 @@
 # island-desktop
 
-A light Hyprland desktop built on one Quickshell process ("Island"): four bar styles (Super+B),
-launcher, notifications, quick settings, a 3D window cube, a planet power menu, the Eclipse/Aperture
-lock screen, its own polkit password prompt, sounds, and colours taken from the wallpaper
-for the terminal, GTK, Qt, btop, Firefox and fastfetch.
+A light Hyprland desktop made of the Hypr ecosystem itself, plus one small Quickshell process ("Island")
+for what the ecosystem has no tool for: the moon-dial bar, notifications, quick settings and sounds.
+
+| Part | Tool |
+|---|---|
+| Lock screen: Eclipse and Aperture, taking turns | hyprlock (pictures drawn from the wallpaper by `lock-art`) |
+| Power menu: the planet with five moons | hyprlock (`power-menu`), hyprshutdown for log out / restart / shut down |
+| Launcher, sums, emoji | hyprlauncher |
+| Wallpaper | hyprpaper |
+| Password prompts | hyprpolkitagent |
+| Volume mixer | hyprpwcenter |
+| Idle and sleep | hypridle |
+| Bar, notifications, quick settings | Island (Quickshell) |
+
+Colours come from the wallpaper, for the terminal, GTK, Qt, btop, Firefox, fastfetch, hyprlock and the
+hyprtoolkit apps (hyprlauncher, hyprpolkitagent, hyprpwcenter).
 
 ## Install on a fresh Arch Linux
 
@@ -32,7 +44,8 @@ old OpenBSD / Gentoo / Limine boot entries (asks each one, never with `--yes`) â
 
 ## Afterwards
 
-- `lock-screen try`: practise the lock screen once; until then Super+L uses hyprlock.
+- Tap Super for apps (`=` sums, `.` emoji), Super+L locks, Ctrl+Alt+Delete opens the power menu
+  (Log out, Restart and Shut down ask for a second press; click beside the moons to go back).
 - `real-mac "NETWORK"`: use the real Wi-Fi MAC address on a network that needs it
   (every other network gets a private address).
 - Super+/ shows all shortcuts.

@@ -4,3 +4,4 @@ papers
 ark
 7zip
 ?unrar
+?github-cli

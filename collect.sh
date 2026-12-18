@@ -12,10 +12,13 @@ repo=$PWD out=$PWD/home
 # paths relative to $HOME; a trailing / copies the whole folder
 FILES=(
 	.config/quickshell/island/
-	.config/quickshell/island-lock/
 	.config/hypr/hyprland.lua
 	.config/hypr/hypridle.conf
 	.config/hypr/hyprlock.conf
+	.config/hypr/hyprlock-aperture.conf
+	.config/hypr/hyprlock-power.conf
+	.config/hypr/hyprpaper.conf
+	.config/hypr/hyprlauncher.conf
 	.config/foot/foot.ini
 	.config/fish/config.fish
 	.config/fish/conf.d/
@@ -33,8 +36,11 @@ FILES=(
 	.local/bin/hypr
 	.local/bin/island
 	.local/bin/keyguard-install
+	.local/bin/lock-art
+	.local/bin/lock-info
 	.local/bin/lock-screen
 	.local/bin/paint
+	.local/bin/power-menu
 	.local/bin/pick-colour
 	.local/bin/real-mac
 	.local/bin/rec

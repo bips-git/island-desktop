@@ -1,0 +1,5 @@
+#%PAM-1.0
+# The island's power menu is a hyprlock (~/.config/hypr/hyprlock-power.conf): a menu, not a lock.
+# Every password typed into it is refused here, and none is counted by pam_faillock.
+auth     requisite  pam_deny.so
+account  requisite  pam_deny.so

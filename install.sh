@@ -109,7 +109,7 @@ trap 'kill $SUDO_LOOP 2>/dev/null || true' EXIT
 
 # ================================================================ steps
 s_preflight() {
-	id -nG | grep -qw wheel || warn "$USER is not in the wheel group: Island's password prompt (polkit) accepts only wheel users"
+	id -nG | grep -qw wheel || warn "$USER is not in the wheel group: password prompts (polkit) accept only wheel users"
 	local free; free=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
 	((free >= 8)) || die "only ${free} GB free on /, need about 8 GB"
 	ok "${free} GB free"
@@ -277,6 +277,7 @@ s_system() {
 	# network: NetworkManager with iwd for Wi-Fi, private address per network (see real-mac)
 	put_root "$S/nm-privacy.conf" /etc/NetworkManager/conf.d/island-privacy.conf
 	put_root "$S/iwd-main.conf" /etc/iwd/main.conf
+	put_root "$S/pam-hyprlock-menu" /etc/pam.d/hyprlock-menu 644    # the power menu: refuses passwords, never counts them
 	local u
 	for u in systemd-networkd.service wpa_supplicant.service dhcpcd.service; do
 		if systemctl is-enabled "$u" >/dev/null 2>&1; then sudo systemctl disable "$u" >/dev/null 2>&1 && ok "disabled $u (NetworkManager takes over after the reboot)"; fi
@@ -296,7 +297,7 @@ s_system() {
 	svc now bluetooth.service power-profiles-daemon.service fstrim.timer systemd-timesyncd.service cups.socket avahi-daemon.service  # avahi: finds network printers
 	# Firefox defaults for every profile (userChrome colours, less memory)
 	put_root "$S/firefox-island.js" /usr/lib/firefox/browser/defaults/preferences/island.js
-	# Arch's polkit already makes wheel the admins, so Island's prompt takes your own password
+	# Arch's polkit already makes wheel the admins, so hyprpolkitagent's prompt takes your own password
 	ok "system settings"
 	return 0
 }
@@ -317,14 +318,6 @@ s_harden() {
 }
 
 s_finish() {
-	# shaders: compile again with this system's Qt (the shipped .qsb files stay if that fails)
-	local qsb=/usr/lib/qt6/bin/qsb frag
-	if [[ -x $qsb ]]; then
-		for frag in "$HOME"/.config/quickshell/island{,-lock}/*.frag; do
-			"$qsb" --qt6 -o "$frag.qsb.new" "$frag" >/dev/null 2>&1 && mv "$frag.qsb.new" "$frag.qsb" || { rm -f "$frag.qsb.new"; warn "kept the shipped ${frag##*/}.qsb"; }
-		done
-		ok "shaders compiled"
-	fi
 	fc-cache -f >/dev/null; ok "font cache"
 	xdg-user-dirs-update 2>/dev/null || true
 	# wallpapers: yours, or a plain starter one
@@ -389,14 +382,16 @@ s_bootentries() {
 
 s_verify() {
 	local bad=0 c m u
-	for c in Hyprland hyprlock hypridle quickshell foot fish fastfetch grim slurp wl-copy satty brightnessctl jq notify-send nmcli bluetoothctl wpctl python3 rsvg-convert firefox dolphin; do
+	for c in Hyprland hyprlock hypridle hyprpaper hyprlauncher hyprshutdown quickshell foot fish fastfetch grim slurp wl-copy satty brightnessctl jq notify-send nmcli bluetoothctl wpctl python3 rsvg-convert firefox dolphin; do
 		have "$c" || { warn "missing command: $c"; bad=1; }
 	done
-	for m in Hyprland Io Networking Wayland Widgets Services/Pam Services/Polkit Services/Pipewire Services/UPower Services/Mpris Services/Notifications; do
+	for m in Hyprland Io Networking Wayland Widgets Services/Pipewire Services/UPower Services/Mpris Services/Notifications; do
 		[[ -e /usr/lib/qt6/qml/Quickshell/$m/qmldir ]] || { warn "Quickshell module missing: $m"; bad=1; }
 	done
 	fc-list | grep -qi 'Fantasque Sans Mono' || { warn "font Fantasque Sans Mono missing"; bad=1; }
 	[[ -e /etc/pam.d/hyprlock ]] || { warn "/etc/pam.d/hyprlock missing: the lock screen cannot check passwords"; bad=1; }
+	[[ -e /etc/pam.d/hyprlock-menu ]] || { warn "/etc/pam.d/hyprlock-menu missing: the power menu falls back to su"; bad=1; }
+	[[ -x /usr/lib/hyprpolkitagent/hyprpolkitagent ]] || { warn "hyprpolkitagent missing: no password prompts for pkexec"; bad=1; }
 	for u in NetworkManager iwd bluetooth power-profiles-daemon; do systemctl is-enabled "$u" >/dev/null 2>&1 || { warn "service not enabled: $u"; bad=1; }; done
 	((bad)) || ok "everything is in place"
 	return 0
@@ -422,9 +417,9 @@ cat <<EOF
 ${G}${B}Done.${N} Next:
   1. reboot, log in on tty1: Hyprland and the Island start by themselves
      (no Wi-Fi after the reboot? run: nmtui)
-  2. try the lock screen once: lock-screen try   (until then Super+L uses hyprlock)
-  3. a network that must see your real MAC address: real-mac "NETWORK NAME"
-  4. Super+/ lists the shortcuts, Super+N the settings, Super+B the bar styles
+  2. a network that must see your real MAC address: real-mac "NETWORK NAME"
+  3. tap Super for apps, Super+L locks, Ctrl+Alt+Delete is the power menu,
+     Super+/ lists the shortcuts, Super+N the settings
 Backups of replaced files: $BACKUP
 Log: $STATE/install.log
 EOF
