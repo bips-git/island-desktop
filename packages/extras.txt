@@ -1,0 +1,7 @@
+# Everyday apps (skip with --no-extras).
+libreoffice-fresh
+hunspell-en_us
+papers
+ark
+7zip
+?unrar

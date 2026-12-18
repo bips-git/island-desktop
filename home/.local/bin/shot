@@ -1,0 +1,20 @@
+#!/bin/bash
+# Screenshot: click a window, drag an area, or (shot full) the whole screen. Saved and copied.
+# shot edit: pick as usual, then draw on it.
+pgrep -x slurp >/dev/null && exit
+f=$HOME/Pictures/Screenshots/$(date +%Y-%m-%d_%H.%M.%S).png; mkdir -p "${f%/*}"
+if [[ ${1:-} == full ]]; then grim "$f" || exit 1
+else
+	tint=$(jq -r '.accent' ~/.config/island/colors.json 2>/dev/null); tint=${tint:-#8fd6bd}
+	on=$(hyprctl -j monitors | jq -c '[.[]|.activeWorkspace.name,(.specialWorkspace.name//empty)]')
+	geo=$(hyprctl -j clients | jq -r --argjson on "$on" 'map(select(.mapped and (.hidden|not) and (.workspace.name as $w|$on|index($w))))|sort_by(.focusHistoryID)[]|"\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"' |
+		slurp -o -d -b 00000066 -s "${tint}22" -c "$tint" -w 2) || exit 0
+	sleep .12; grim -g "$geo" "$f" || exit 1
+fi
+quickshell ipc -c island call sound play camera-shutter >/dev/null 2>&1 &
+wl-copy --type image/png < "$f"
+[[ ${1:-} == edit ]] && exec satty --filename "$f" --output-filename "$f" --copy-command wl-copy
+case $(timeout 900 notify-send -a Screenshot -i "$f" -A edit=Edit -A show=Show "Screenshot copied" "${f##*/}") in
+edit) exec satty --filename "$f" --output-filename "$f" --copy-command wl-copy ;;
+show) command -v qview >/dev/null && exec qview "$f"; exec xdg-open "$f" ;;
+esac

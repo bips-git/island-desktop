@@ -1,0 +1,44 @@
+#!/bin/sh
+# fastfetch            the Eclipse look, the same in every shell and terminal
+# fastfetch --hello    the same Eclipse, at the start of a new terminal (bash and fish call it)
+# fastfetch ANYTHING   the real fastfetch, unchanged
+# Kitty gets the picture through Kitty's graphics command, foot as sixel, every other terminal
+# (TTY, SSH, tmux, others) the same Eclipse drawn in text. Made by ~/.local/bin/fetch-art and fetch-sixel.
+real=/usr/bin/fastfetch conf=${XDG_CONFIG_HOME:-$HOME/.config}/fastfetch art=$HOME/.local/share/fetch
+[ -x "$real" ] || exit 0
+[ $# -gt 0 ] && [ "$1" != --hello ] && exec "$real" "$@"
+if [ "${1:-}" = --hello ]; then
+	[ -t 1 ] || exit 0
+	# once per terminal, not in every shell started inside another shell or an editor
+	read -r _ rest <"/proc/$PPID/stat" && rest=${rest##*) } && set -- $rest && read -r parent <"/proc/$2/comm" || exit 0
+	case $parent in bash | fish | sh | dash | zsh | su | sudo | doas | nvim | vim | vi | make | python*) exit 0 ;; esac
+fi
+# a picture is read from this computer's disk, so not over SSH, and tmux does not pass it on
+local_ok() { [ -t 1 ] && [ -z "$SSH_CONNECTION$TMUX" ] && [ -r "$art/eclipse.png" ]; }
+if local_ok && [ "$TERM" = xterm-kitty ] && [ -n "$KITTY_WINDOW_ID" ] && [ -r "$art/eclipse.kitty" ]; then
+	cat "$art/eclipse.kitty"; exec "$real" -c "$conf/eclipse.jsonc"
+fi
+if local_ok && [ "$TERM" = foot ]; then
+	# ask foot for its cell size in pixels (CSI 16 t)
+	old=$(stty -g </dev/tty 2>/dev/null) && {
+		stty raw -echo min 0 time 3 </dev/tty
+		printf '\033[16t' >/dev/tty
+		r=$(dd bs=64 count=1 2>/dev/null </dev/tty)
+		stty "$old" </dev/tty
+		r=${r#*\[6;}; r=${r%%t*}; h=${r%;*}; w=${r#*;}
+		case "$w$h" in '' | *[!0-9]*) ;; *)
+			f=$art/eclipse-${w}x$h.six
+			if [ -s "$f" ] && [ "$f" -nt "$art/eclipse.png" ]; then
+				# fastfetch prints first with its blank logo, then the picture goes over it
+				# (in foot, text printed over a sixel erases it, a sixel over text does not)
+				out=$("$real" -c "$conf/eclipse.jsonc" --pipe false) || exit
+				printf '%s\n' "$out"
+				n=$(printf '%s\n' "$out" | wc -l)
+				printf '\0337\033[%dA\r' "$n"; cat "$f"; printf '\0338'
+				exit 0
+			fi
+			setsid -f "$HOME/.local/bin/fetch-sixel" "$w" "$h" >/dev/null 2>&1 </dev/null ;;
+		esac
+	}
+fi
+exec "$real" -c "$conf/config.jsonc"

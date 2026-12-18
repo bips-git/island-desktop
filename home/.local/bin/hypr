@@ -1,0 +1,8 @@
+#!/bin/sh
+# Hyprland from a text console. Log: ~/.cache/hypr-quick.log
+# AMD_PRIORITY=0: normal GPU priority. Hyprland asks for high, and that queue
+# (gfx_0.1.0) hung this Radeon 610M on 2026-12-16 and left the screen black.
+export AMD_PRIORITY=0
+exec >"$HOME/.cache/hypr-quick.log" 2>&1
+command -v start-hyprland >/dev/null && exec dbus-run-session start-hyprland
+exec dbus-run-session Hyprland

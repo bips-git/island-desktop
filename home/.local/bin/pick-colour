@@ -1,0 +1,2 @@
+#!/bin/sh
+c=$(hyprpicker) && [ -n "$c" ] && printf %s "$c" | wl-copy && notify-send -a "Colour picker" "$c copied"

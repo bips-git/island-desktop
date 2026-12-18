@@ -1,0 +1,100 @@
+# Packages from the official Arch repos for the Island desktop.
+# One per line. "a|b": the first one that exists. "?name": optional (a warning if missing, not an error).
+# The graphics driver and CPU microcode are added by install.sh for the hardware it finds.
+
+# compositor, shell, lock
+hyprland
+xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
+hyprlock
+hypridle
+hyprpicker
+quickshell
+qt6-multimedia
+qt6-multimedia-ffmpeg
+qt6-svg
+qt6-wayland
+qt6-imageformats
+qt6-shadertools
+qt6ct
+xorg-xwayland
+polkit
+
+# sound, Bluetooth, power, network
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+alsa-utils
+pavucontrol
+bluez
+bluez-utils
+upower
+power-profiles-daemon
+networkmanager
+iwd
+
+# screen tools (screenshots, recording, colour picker, brightness)
+wl-clipboard
+grim
+slurp
+satty
+brightnessctl
+?gpu-screen-recorder
+jq
+libnotify
+inotify-tools
+
+# terminal and shell
+foot
+fish
+fastfetch
+eza
+bat
+btop
+htop
+neovim
+micro
+ripgrep
+fd
+hwinfo
+tmux
+expac
+man-db
+
+# files and apps
+dolphin
+kio-extras
+kde-cli-tools
+ffmpeg
+ffmpegthumbnailer
+firefox
+xdg-utils
+xdg-user-dirs
+
+# looks: themes and fonts
+adw-gtk-theme
+ttf-fantasque-sans-mono|otf-fantasque-sans-mono|ttf-fantasque-nerd
+ttf-nerd-fonts-symbols-mono|ttf-nerd-fonts-symbols
+noto-fonts
+noto-fonts-emoji
+adwaita-fonts|cantarell-fonts
+gsettings-desktop-schemas
+dconf
+xsettingsd
+
+# what the scripts themselves need
+python
+python-pillow
+librsvg
+git
+rsync
+curl
+unzip
+base-devel
+pciutils
+usbutils
+efibootmgr
+reflector
+zram-generator
+nftables

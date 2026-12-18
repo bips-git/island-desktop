@@ -1,0 +1,12 @@
+[Default Applications]
+inode/directory=org.kde.dolphin.desktop
+x-scheme-handler/http=firefox-esr.desktop
+x-scheme-handler/https=firefox-esr.desktop
+text/html=firefox-esr.desktop
+application/pdf=firefox-esr.desktop
+image/png=com.interversehq.qView.desktop
+image/jpeg=com.interversehq.qView.desktop
+image/webp=com.interversehq.qView.desktop
+image/gif=com.interversehq.qView.desktop
+image/svg+xml=com.interversehq.qView.desktop
+text/plain=nvim.desktop

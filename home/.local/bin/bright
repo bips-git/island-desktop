@@ -1,0 +1,49 @@
+#!/bin/sh
+# One brightness scale, 5-100%: bright get | up | down | set N
+# 40-100% is the backlight. The panel cannot go lower than that (amdgpu reads 0 below ~39%),
+# so under 40% the backlight rests at its minimum and a Hyprland shader darkens the picture.
+bl=$(echo /sys/class/backlight/*/ | cut -d' ' -f1)
+run=${XDG_RUNTIME_DIR:-/tmp}/bright
+mkdir -p "$run"
+max=$(cat "$bl/max_brightness")
+low=200                                     # raw backlight while the shader dims
+
+raw_for() { awk -v p="$1" -v m="$max" -v l="$low" 'BEGIN { printf "%d", p < 40 ? l : (p / 100) ^ 4 * m + .5 }'; }
+get() {
+	raw=$(cat "$bl/brightness"); p=$(cat "$run/level" 2>/dev/null)
+	# the saved level counts only while the backlight still agrees with it
+	if [ -n "$p" ] && [ "$(raw_for "$p")" = "$raw" ]; then echo "$p"
+	else awk -v r="$raw" -v m="$max" 'BEGIN { p = int((r / m) ^ .25 * 100 + .5); print p < 40 ? 40 : p }'; fi
+}
+
+[ "${1:-get}" = get ] && { get; exit; }
+exec 9>"$run/lock"; flock 9
+case $1 in
+up) p=$(($(get) + 5)) ;;
+down) p=$(($(get) - 5)) ;;
+set) p=${2%\%}; case $p in '' | *[!0-9]*) echo "bright set 5-100" >&2; exit 1 ;; esac ;;
+*) echo "bright get | up | down | set N" >&2; exit 1 ;;
+esac
+[ "$p" -lt 5 ] && p=5
+[ "$p" -gt 100 ] && p=100
+echo "$p" >"$run/level"
+
+shader=
+if [ "$p" -lt 40 ]; then
+	# a file per level: a new path makes Hyprland load it without a bright flash in between
+	shader=$run/dim-$p.glsl
+	[ -s "$shader" ] || cat >"$shader" <<-G
+	#version 300 es
+	precision highp float;
+	in vec2 v_texcoord;
+	uniform sampler2D tex;
+	layout(location = 0) out vec4 fragColor;
+	void main() {
+	    vec4 c = texture(tex, v_texcoord);
+	    fragColor = vec4(c.rgb * $(awk -v p="$p" 'BEGIN { printf "%.3f", .2 + .8 * (p - 5) / 35 }'), c.a);
+	}
+	G
+fi
+echo "$shader" >"$run/shader"               # hyprland.lua reads this, so a config reload keeps the dimming
+brightnessctl -q set "$(raw_for "$p")"
+hyprctl eval "hl.config({ decoration = { screen_shader = \"$shader\" } })" >/dev/null

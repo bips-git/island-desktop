@@ -1,0 +1,23 @@
+[General]
+RememberOpenedTabs=false
+ShowFullPath=true
+ShowSpaceInfo=true
+ShowStatusBar=FullWidth
+Version=202
+
+[IconsMode]
+IconSize=64
+PreviewSize=96
+
+[KFileDialog Settings]
+Places Icons Auto-resize=false
+Places Icons Static Size=22
+
+[MainWindow]
+MenuBar=Disabled
+
+[Toolbar mainToolBar]
+ToolButtonStyle=IconOnly
+
+[UiSettings]
+ColorScheme=Island

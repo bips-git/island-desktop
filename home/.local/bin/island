@@ -1,0 +1,11 @@
+#!/bin/sh
+# Bar, launcher, notifications, pop-ups and quick settings. Started again if it crashes.
+# A Firefox profile without the wallpaper colours yet (first start on a new system): colour it once.
+for p in "$HOME"/.config/mozilla/firefox/*.default* "$HOME"/.mozilla/firefox/*.default*; do
+	[ -d "$p" ] && [ ! -e "$p/chrome/userChrome.css" ] && { "$HOME/.local/bin/paint" >/dev/null 2>&1 & break; }
+done
+n=0
+while [ $n -lt 5 ]; do
+	quickshell -c island && exit
+	n=$((n + 1)); sleep 1
+done

@@ -1,0 +1,11 @@
+#!/bin/bash
+# Screen recording with sound, drawn by the graphics chip. Run it again to stop.
+if pkill -INT -x gpu-screen-reco; then exit; fi
+f=$HOME/Videos/$(date +%Y-%m-%d_%H.%M.%S).mp4; mkdir -p "${f%/*}"; log=${XDG_RUNTIME_DIR:-/tmp}/rec.log
+say() { quickshell ipc -c island call island recording "$1" >/dev/null 2>&1; }
+quickshell ipc -c island call sound play rec-stop >/dev/null 2>&1; sleep .35     # heard, but not in the recording
+say true
+gpu-screen-recorder -w "${REC_SCREEN:-$(hyprctl -j monitors | jq -r '.[]|select(.focused).name')}" -f 60 -q very_high -a default_output -o "$f" >"$log" 2>&1
+say false
+[[ -s $f ]] || { notify-send -a Recording "Recording failed" "$(tail -n 1 "$log")"; exit 1; }
+[[ $(timeout 900 notify-send -a Recording -A show=Show "Recording saved" "Videos/${f##*/}, $(du -h "$f" | cut -f1)") == show ]] && exec dolphin --select "$f"

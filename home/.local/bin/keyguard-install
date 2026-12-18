@@ -1,0 +1,13 @@
+#!/bin/bash
+# keyguard-install <tar.gz> : unpack a Keyguard release whose checksum was already checked
+set -euo pipefail
+umask 022; opt=$HOME/.local/opt; mkdir -p "$opt"; rm -rf "$opt/keyguard.new"; mkdir "$opt/keyguard.new"
+tar xzf "$1" -C "$opt/keyguard.new"
+exe=$(find "$opt/keyguard.new" -type f -perm -u+x -path '*/bin/*' -iname 'keyguard*' | head -1); [[ $exe ]]
+rm -rf "$opt/keyguard.old"; [[ -d $opt/keyguard ]] && mv "$opt/keyguard" "$opt/keyguard.old"
+mv "$opt/keyguard.new" "$opt/keyguard"; exe=${exe/keyguard.new/keyguard}
+ln -sfn "$exe" "$HOME/.local/bin/keyguard"
+icon=$(find "$opt/keyguard" -iname '*.png' -size +2k | head -1)
+mkdir -p "$HOME/.local/share/applications"
+printf '[Desktop Entry]\nType=Application\nName=Keyguard\nComment=Password manager\nExec=%s\nIcon=%s\nCategories=Utility;Security;\n' "$exe" "${icon:-dialog-password}" > "$HOME/.local/share/applications/keyguard.desktop"
+echo "installed: $exe"

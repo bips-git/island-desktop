@@ -1,0 +1,93 @@
+#!/usr/bin/python3 -I
+"""Draws the distro's Eclipse logo (Gentoo or Arch) for fastfetch (picture + text copy) in the wallpaper's colours and writes its settings.
+Run by ~/.local/bin/paint when the wallpaper changes. ~/.local/bin/fastfetch shows it the same way in every shell and terminal."""
+import base64, json, math, os, pwd, random, subprocess, tempfile
+from pathlib import Path
+from PIL import Image, ImageFilter, ImageChops
+H=Path.home();ART=H/".local/share/fetch";CONF=H/".config/fastfetch";ART.mkdir(parents=True,exist_ok=True);CONF.mkdir(parents=True,exist_ok=True)
+C=json.loads((H/".config/island/colors.json").read_text())
+rgb=lambda h:tuple(int(h[i:i+2],16) for i in(1,3,5));mix=lambda a,b,t:tuple(round(x+(y-x)*t) for x,y in zip(a,b));hx=lambda c:"#%02x%02x%02x"%tuple(c)
+acc,fg,dim,bg,raised=[rgb(C[k]) for k in("accent","fg","dim","bg","raised")];faint=mix(raised,dim,.28);blue=(143,178,255);red=(255,106,74)
+G="M7.592 4.233c-1.818.086-3.241 1.735-3.168 2.631.07.873 2.281 1.639 2.255 1.665-.452.382-.75.64-1.128.985-.908.83-1.535 1.445-1.217 2.309.367.996 1.17.955 2.112.77 2.432-.48 6.433-3.556 6.23-4.69-.165-.919-2.402-2.734-3.724-3.384a2.8 2.8 0 0 0-1.36-.286m.376 1.575c.227-.021.492.036.787.18.645.311 1.313 1.139 0 1.61-.357.128-1.502-.308-1.467-.913.031-.558.3-.841.68-.877"
+# Arch: the mountain without the TM mark (24 x 24 box)
+A="M11.39.605C10.376 3.092 9.764 4.72 8.635 7.132c.693.734 1.543 1.589 2.923 2.554-1.484-.61-2.496-1.224-3.252-1.86C6.86 10.842 4.596 15.138 0 23.395c3.612-2.085 6.412-3.37 9.021-3.862a6.61 6.61 0 0 1-.171-1.547l.003-.115c.058-2.315 1.261-4.095 2.687-3.973 1.426.12 2.534 2.096 2.478 4.409a6.52 6.52 0 0 1-.146 1.243c2.58.505 5.352 1.787 8.914 3.844-.702-1.293-1.33-2.459-1.929-3.57-.943-.73-1.926-1.682-3.933-2.713 1.38.359 2.367.772 3.137 1.234-6.09-11.334-6.582-12.84-8.67-17.74z"
+OS={}
+for l in open("/etc/os-release"):
+    k,_,v=l.strip().partition("=");OS[k]=v.strip('"')
+ARCH=OS.get("ID")=="arch" or "arch" in OS.get("ID_LIKE","").split()
+NAME="Arch" if ARCH else "Gentoo"
+def gentoo(n,size,cx=.5,cy=.5,hole=True):      # the distro logo as a mask, n x n pixels, size = share of it
+    if ARCH: d,fit,mid=A,24*.95,(12,12)       # the Arch mountain has no hole
+    else: d,fit,mid=(G if hole else G.split("m.376")[0]+"z"),8.9,(8.5,8.42)
+    s=f'<svg xmlns="http://www.w3.org/2000/svg" width="{n}" height="{n}" viewBox="0 0 100 100"><g transform="translate({cx*100} {cy*100}) scale({size*100/fit}) translate({-mid[0]} {-mid[1]})"><path fill="#fff" fill-rule="evenodd" d="{d}"/></g></svg>'
+    with tempfile.TemporaryFile() as f: f.write(subprocess.run(["rsvg-convert"],input=s.encode(),check=True,capture_output=True).stdout);f.seek(0);return Image.open(f).convert("RGBA").getchannel("A")
+def paint(c,a): i=Image.new("RGBA",a.size,tuple(c)+(0,));i.putalpha(a);return i
+mul=lambda i,k:i.point(lambda v:min(255,int(v*k)))
+def eclipse(n,size=.52,flash=True):
+    m=gentoo(n,size);B=lambda r:m.filter(ImageFilter.GaussianBlur(r*n/640))
+    q=160;ray=Image.new("L",(q,q));rnd=random.Random(5);w=[rnd.random() for _ in range(97)]
+    def nz(x,k): x=x*k%k;i=int(x);f=x-i;f=f*f*(3-2*f);return w[i%k]*(1-f)+w[(i+1)%k]*f
+    ray.putdata([int(255*max(0,min(1,-.22+.62*nz(t,9)+.42*nz(t,23)+.3*nz(t,61)))) for y in range(q) for x in range(q) for t in[(math.atan2(y-q/2,x-q/2)/math.tau)%1]]);ray=ray.resize((n,n),Image.BICUBIC)
+    wide=ImageChops.multiply(ImageChops.add(mul(B(80),1.5),mul(B(34),.42)),mul(ray,1.9))
+    a=ImageChops.add(ImageChops.add(wide,mul(B(13),.5)),mul(B(5),.55))
+    fade=Image.new("L",(q,q));fade.putdata([int(255*max(0,min(1,(1-math.hypot(x-q/2+.5,y-q/2+.5)/(q/2))*1.7))) for y in range(q) for x in range(q)]);a=ImageChops.multiply(a,fade.resize((n,n),Image.BICUBIC))
+    solid=gentoo(n,size,hole=False);a=ImageChops.subtract(a,mul(ImageChops.subtract(solid,m),.45));o=paint(mix(acc,(255,255,255),.3),a);body=mix(bg,(0,0,0),.72);o.alpha_composite(paint(body,m))
+    rim=ImageChops.subtract(m,m.filter(ImageFilter.GaussianBlur(3.2*n/640)));o.alpha_composite(paint(mix(acc,(255,255,255),.6),mul(rim,1.7)))
+    if flash:
+        fx,fy=n*.655,n*.335;g=Image.new("L",(n,n));p=g.load()
+        for y in range(max(0,int(fy-n*.3)),min(n,int(fy+n*.3))):
+            for x in range(max(0,int(fx-n*.3)),min(n,int(fx+n*.3))):
+                d=math.hypot(x-fx,y-fy)/n*9;v=math.exp(-d*d*9)*1.6+math.exp(-d*3.4)*.75
+                if v>.01:p[x,y]=min(255,int(255*v))
+        o.alpha_composite(paint((255,246,232),g))
+    return o
+def blocks(png,w,h):                            # the picture in text: ▀ with two colours per cell, for any terminal
+    deep=mix(bg,(0,0,0),.22);pic=Image.open(png).convert("RGBA");side=round(min(w,h*2*1.1))   # cells are ~2.2 times as high as wide
+    pic=pic.resize((side,round(side/1.1)),Image.LANCZOS);can=Image.new("RGBA",(w,h*2),(0,0,0,0));can.alpha_composite(pic,((w-pic.width)//2,(h*2-pic.height)//2))
+    px=can.load();out=[]
+    def col(x,y):
+        r,g,b_,a=px[x,y]
+        return None if a<20 else mix(deep,(r,g,b_),a/255)
+    for y in range(h):
+        l=""
+        for x in range(w):
+            t,u=col(x,2*y),col(x,2*y+1)
+            if t is None and u is None: l+="\x1b[0m "
+            elif u is None: l+="\x1b[0m\x1b[38;2;%d;%d;%dm▀"%t
+            elif t is None: l+="\x1b[0m\x1b[38;2;%d;%d;%dm▄"%u
+            else: l+="\x1b[38;2;%d;%d;%d;48;2;%d;%d;%dm▀"%(*t,*u)
+        out.append(l+"\x1b[0m")
+    return "\n".join(out)+"\n"
+
+def put(path,data):                             # never leaves a half written file
+    new=path.with_name(path.name+".new")
+    data.save(new,"PNG") if isinstance(data,Image.Image) else new.write_text(data)
+    new.replace(path)
+E=lambda c:"\x1b[38;2;%d;%d;%dm"%tuple(c)
+key=lambda t,ty,**k:{"type":ty,"key":t,**k}
+def show(width,bar=20): return {"separator":"","key":{"width":width},"color":{"keys":hx(dim),"output":hx(fg)},"size":{"maxPrefix":"GB","ndigits":0},"percent":{"type":["num","bar"],"green":101,"yellow":101},
+    "bar":{"width":bar,"char":{"elapsed":"━","total":"━"},"border":None,"color":{"elapsed":hx(acc),"total":hx(faint)}}}
+def conf(name,logo,display,mods): put(CONF/name,"// written by ~/.local/bin/fetch-art, changes here are lost when the wallpaper changes\n"+json.dumps({"logo":logo,"display":display,"modules":mods},indent=1,ensure_ascii=False)+"\n")
+# Gentoo builds fastfetch without pictures (and foot needs sixel anyway), so ~/.local/bin/fastfetch first sends Kitty's own command (NAME.kitty)
+# and fastfetch itself only leaves an empty space of that size. q=2: no answer that would end up in the prompt.
+# Kitty's cells are 2.3 times as high as wide.
+def picture(n,w,h):
+    put(ART/(n+".kitty"),f"\x1b_Ga=T,f=100,t=f,q=2,C=1,c={w},r={h};"+base64.b64encode(str(ART/(n+".png")).encode()).decode()+"\x1b\\")
+    put(ART/(n+".space"),(" "*w+"\n")*h)
+    return {"source":str(ART/(n+".space")),"type":"file-raw","width":w,"height":h,"padding":{"left":0,"right":2,"top":0}}
+dots=lambda n,w,h,**p:{"source":str(ART/(n+".txt")),"type":"file-raw","width":w,"height":h,"padding":p}
+title={"type":"custom","format":E(acc)+"\x1b[1m"+NAME+"\x1b[0m"+E(dim)+"  "+pwd.getpwuid(os.getuid()).pw_name}
+kernel=lambda k:key(k,"kernel",format="{release}")
+up=key("Up for","uptime",format="{formatted}"); packages=key("Packages","packages",format="{pacman}" if ARCH else "{emerge}")
+stamp="/var/lib/pacman/sync/core.db" if ARCH else "/var/db/repos/gentoo/metadata/timestamp.chk"     # when the package list was last synced
+synced=key("Synced","command",text="d=$(( ($(date +%s) - $(stat -c %Y "+stamp+")) / 86400 )); case $d in 0) echo today ;; 1) echo yesterday ;; *) echo $d days ago ;; esac")
+full=["break",title,"break",kernel("Kernel"),up,packages,synced,key("Desktop","wm",format="{pretty-name} {version}"),key("Shell","shell",format="{pretty-name} {version}"),key("Processor","cpu",format="{name}"),key("Graphics","gpu",format="{name}"),"break",
+    key("Memory","memory",format="{percentage-bar}  {used} of {total}"),key("Disk","disk",folders="/",format="{size-percentage-bar}  {size-used} of {size-total}"),key("Battery","battery",format="{capacity-bar}  {capacity}")]
+
+put(ART/"eclipse.png",eclipse(640))
+put(ART/"eclipse.txt",blocks(ART/"eclipse.png",37,16))
+conf("config.jsonc",dots("eclipse",37,16,right=2),show(11),full)     # Eclipse in text: what plain fastfetch shows anywhere
+conf("eclipse.jsonc",picture("eclipse",37,16),show(11),full)         # Eclipse as a picture (Kitty, foot): blank space, launcher draws it
+for old in ("pocket.png","pocket.txt","pocket.kitty","pocket.space","specks.txt"): (ART/old).unlink(missing_ok=True)
+for old in ART.glob("pocket-*.six"): old.unlink()
+for old in ("pocket.jsonc","pocket-text.jsonc"): (CONF/old).unlink(missing_ok=True)
