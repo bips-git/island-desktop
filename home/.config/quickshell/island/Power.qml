@@ -18,14 +18,16 @@ PanelWindow {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
     readonly property string lockBin: Theme.home + "/.local/bin/lock-screen"
+    // systemd (Arch) has these in systemctl; elogind (Gentoo/OpenRC) in loginctl
+    function system(verb) { return ["sh", "-c", 'command -v systemctl >/dev/null && exec systemctl "$1" || exec loginctl "$1"', "power", verb] }
     readonly property color red: "#ff6a4a"
     readonly property color blue: "#8fb2ff"
     readonly property var acts: [
         { name: "Lock", icon: "lock", tone: Theme.accent, hint: "Your apps keep running.", run: ["sh", "-c", "sleep .1; exec " + lockBin] },
         { name: "Sleep", icon: "moon", tone: blue, hint: "Locks first. Your apps stay open.", run: [lockBin, "suspend"] },
         { name: "Log out", icon: "out", tone: Theme.accent, ask: true, hint: closes, run: null },
-        { name: "Restart", icon: "restart", tone: Theme.accent, ask: true, hint: closes, run: ["loginctl", "reboot"] },
-        { name: "Shut down", icon: "off", tone: red, ask: true, hint: closes, run: ["loginctl", "poweroff"] }
+        { name: "Restart", icon: "restart", tone: Theme.accent, ask: true, hint: closes, run: win.system("reboot") },
+        { name: "Shut down", icon: "off", tone: red, ask: true, hint: closes, run: win.system("poweroff") }
     ]
     readonly property int total: Hyprland.toplevels.values.length
     readonly property string closes: total === 0 ? "No windows are open." : (total === 1 ? "1 window" : total + " windows") + " will close. Save your work first."

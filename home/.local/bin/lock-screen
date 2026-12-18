@@ -40,5 +40,5 @@ unset LOCK_DESK
 [[ -n ${1:-} || ! -e $ok ]] || locked || picture
 locked || setsid -f "$0" _keep >"$run/island-lock.log" 2>&1
 for _ in {1..40}; do locked && break; sleep .1; done
-if [[ ${1:-} == suspend ]]; then sleep .5; exec loginctl suspend; fi
+if [[ ${1:-} == suspend ]]; then sleep .5; command -v systemctl >/dev/null && exec systemctl suspend; exec loginctl suspend; fi   # systemd, else elogind
 locked

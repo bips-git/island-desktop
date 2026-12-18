@@ -218,7 +218,7 @@ hl.bind("SUPER + ALT + R", run(bin .. "rec"), { description = "Screen: Record, s
 hl.bind("SUPER + SHIFT + C", run(bin .. "pick-colour"), { description = "Screen: Pick a colour" })
 hl.bind("SUPER + L", run(bin .. "lock-screen"), { description = "Screen: Lock" })
 hl.bind("SUPER + SHIFT + L", run(bin .. "lock-screen suspend"), { description = "Screen: Lock and sleep" })
-hl.bind("CTRL + SHIFT + ALT + SUPER + Delete", run("loginctl poweroff"))          -- at once, without asking
+hl.bind("CTRL + SHIFT + ALT + SUPER + Delete", run("command -v systemctl >/dev/null && exec systemctl poweroff || exec loginctl poweroff"))          -- at once, without asking
 local function zoom(step)
     return function()
         local z = hl.get_config("cursor:zoom_factor") + step
