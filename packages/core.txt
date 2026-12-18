@@ -26,7 +26,7 @@ pipewire-pulse
 pipewire-alsa
 wireplumber
 alsa-utils
-pavucontrol
+hyprpwcenter
 bluez
 bluez-utils
 upower
@@ -52,9 +52,7 @@ fastfetch
 eza
 bat
 btop
-htop
 neovim
-micro
 ripgrep
 fd
 hwinfo
@@ -67,7 +65,8 @@ dolphin
 kio-extras
 kde-cli-tools
 ffmpeg
-ffmpegthumbnailer
+ffmpegthumbs
+kdegraphics-thumbnailers
 firefox
 xdg-utils
 xdg-user-dirs
@@ -97,4 +96,12 @@ usbutils
 efibootmgr
 reflector
 zram-generator
-nftables
+ufw
+
+# printing (HP; the proprietary HP plugin comes from the AUR list)
+cups
+hplip
+system-config-printer
+
+# privileges (sudo stays until doas is configured)
+opendoas

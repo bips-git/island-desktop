@@ -71,7 +71,7 @@ hl.window_rule({ name = "no-self-maximize", match = { class = ".*" }, suppress_e
 hl.window_rule({ name = "fix-xwayland-drags", match = { class = "^$", title = "^$", xwayland = true, float = true, fullscreen = false, pin = false }, no_focus = true })
 -- small helper windows float in the middle
 for _, m in ipairs({
-    { class = "^(org\\.pulseaudio\\.pavucontrol|qt6ct|org\\.kde\\.keditfiletype|xdg-desktop-portal-gtk|hyprland-share-picker)$" },
+    { class = "^(hyprpwcenter|qt6ct|org\\.kde\\.keditfiletype|xdg-desktop-portal-gtk|hyprland-share-picker)$" },
     { title = "^(Open|Open File|Save As|File Upload|Choose Files|Authentication Required|Properties.*|Configure.*)$" },
     { class = "^(org\\.kde\\.dolphin)$", title = "^(Copying.*|Moving.*|Deleting.*|Progress.*|Extract.*|Compress.*|Create New.*|Choose Application.*)$" },
 }) do hl.window_rule({ match = m, float = true, center = true }) end
@@ -109,9 +109,9 @@ hl.bind("SUPER + Return", run("foot"), { description = "Apps: Terminal: Super + 
 hl.bind("SUPER + T", run("foot"))
 hl.bind("CTRL + ALT + T", run("foot"))
 hl.bind("SUPER + K", run("foot --working-directory=" .. home .. " " .. bin .. "claude"), { description = "Apps: Claude Code" })
-hl.bind("SUPER + C", run("foot nvim"), { description = "Apps: Code editor" })
-hl.bind("SUPER + X", run("foot micro"), { description = "Apps: Text editor" })
-hl.bind("CTRL + SUPER + V", run("pavucontrol"), { description = "Apps: Volume mixer" })
+hl.bind("SUPER + C", run("foot nvim"), { description = "Apps: Editor (Neovim): Super + C, X" })
+hl.bind("SUPER + X", run("foot nvim"))
+hl.bind("CTRL + SUPER + V", run("hyprpwcenter"), { description = "Apps: Volume mixer" })
 hl.bind("SUPER + W", run("firefox"), { description = "Apps: Firefox" })
 hl.bind("SUPER + E", run("dolphin"), { description = "Apps: Files" })
 hl.bind("CTRL + SHIFT + Escape", run("foot --app-id=btop btop"), { description = "Apps: System monitor" })

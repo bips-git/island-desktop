@@ -195,7 +195,10 @@ s_aur() {
 		[[ -s $dir/PKGBUILD ]] || { warn "$pkg: no PKGBUILD in the AUR"; continue; }
 		echo "---- $dir/PKGBUILD"; cat "$dir/PKGBUILD"; echo "----"
 		ask "the PKGBUILD above looks fine, build it?" y || { warn "$pkg not installed"; continue; }
-		(cd "$dir" && retry makepkg -si --needed --noconfirm) || warn "$pkg did not build (images then open in the default viewer)"
+		# signed sources (hplip-plugin): fetch the keys the PKGBUILD names, so makepkg can check them
+		local keys; keys=$(cd "$dir" && makepkg --printsrcinfo | awk '$1 == "validpgpkeys" {print $3}')
+		[[ -z $keys ]] || retry gpg --recv-keys $keys || warn "$pkg: could not fetch its signing keys"
+		(cd "$dir" && retry makepkg -si --needed --noconfirm) || warn "$pkg did not build"
 	done <"$HERE/packages/aur.txt"
 	return 0
 }
@@ -290,7 +293,7 @@ s_system() {
 		sudo sed -i 's/^#\?AutoEnable=.*/AutoEnable=false/' /etc/bluetooth/main.conf
 		grep -q '^AutoEnable=false' /etc/bluetooth/main.conf || printf '\n[Policy]\nAutoEnable=false\n' | sudo tee -a /etc/bluetooth/main.conf >/dev/null
 	fi
-	svc now bluetooth.service power-profiles-daemon.service fstrim.timer systemd-timesyncd.service
+	svc now bluetooth.service power-profiles-daemon.service fstrim.timer systemd-timesyncd.service cups.socket avahi-daemon.service  # avahi: finds network printers
 	# Firefox defaults for every profile (userChrome colours, less memory)
 	put_root "$S/firefox-island.js" /usr/lib/firefox/browser/defaults/preferences/island.js
 	# Arch's polkit already makes wheel the admins, so Island's prompt takes your own password
@@ -303,11 +306,13 @@ s_harden() {
 	local S=$HERE/system
 	put_root "$S/99-hardening.conf" /etc/sysctl.d/99-hardening.conf
 	put_root "$S/hardening-modprobe.conf" /etc/modprobe.d/hardening.conf
-	put_root "$S/nftables.conf" /etc/nftables.conf
-	sudo nft -c -f /etc/nftables.conf || die "nftables.conf does not parse"
-	svc now nftables.service
+	# ufw is the firewall; a separate nftables.service would flush ufw's rules when it loads
+	systemctl is-enabled nftables.service >/dev/null 2>&1 && { sudo systemctl disable nftables.service >/dev/null 2>&1; ok "disabled nftables.service (ufw takes over)"; }
+	sudo ufw default deny incoming >/dev/null && sudo ufw default allow outgoing >/dev/null
+	((INCHROOT)) || sudo ufw --force enable >/dev/null
+	svc now ufw.service
 	((INCHROOT)) || sudo sysctl --system >/dev/null || warn "some sysctl settings were refused (they apply at the next boot)"
-	ok "firewall (inbound closed), kernel hardening"
+	ok "firewall: ufw (inbound closed), kernel hardening"
 	return 0
 }
 

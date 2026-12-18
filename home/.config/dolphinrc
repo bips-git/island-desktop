@@ -1,9 +1,18 @@
 [General]
+BrowseThroughArchives=true
 RememberOpenedTabs=false
 ShowFullPath=true
+ShowSelectionToggle=true
 ShowSpaceInfo=true
 ShowStatusBar=FullWidth
+ShowZoomSlider=true
+SplitView=false
+UseTabForSwitchingSplitView=true
 Version=202
+
+[DetailsMode]
+ExpandableFolders=true
+PreviewSize=22
 
 [IconsMode]
 IconSize=64
@@ -15,6 +24,10 @@ Places Icons Static Size=22
 
 [MainWindow]
 MenuBar=Disabled
+
+[PreviewSettings]
+MaximumRemoteSize=10485760
+Plugins=appimagethumbnail,audiothumbnail,blenderthumbnail,comicbookthumbnail,cursorthumbnail,djvuthumbnail,ebookthumbnail,exrthumbnail,directorythumbnail,fontthumbnail,imagethumbnail,jpegthumbnail,kraorathumbnail,windowsexethumbnail,windowsimagethumbnail,mobithumbnail,opendocumentthumbnail,gsthumbnail,rawthumbnail,svgthumbnail,ffmpegthumbs
 
 [Toolbar mainToolBar]
 ToolButtonStyle=IconOnly

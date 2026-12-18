@@ -20,7 +20,6 @@ FILES=(
 	.config/fish/config.fish
 	.config/fish/conf.d/
 	.config/btop/btop.conf
-	.config/htop/htoprc
 	.config/gtk-3.0/settings.ini
 	.config/gtk-4.0/settings.ini
 	.config/qt6ct/qt6ct.conf
